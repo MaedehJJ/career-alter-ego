@@ -1,10 +1,11 @@
-from dotenv import load_dotenv
-from openai import OpenAI
 import json
 import os
-import requests
-from pypdf import PdfReader
+
 import gradio as gr
+import requests
+from dotenv import load_dotenv
+from openai import OpenAI
+from pypdf import PdfReader
 
 load_dotenv(override=True)
 
@@ -147,4 +148,4 @@ If the user is engaging in discussion, try to steer them towards getting in touc
 
 if __name__ == "__main__":
     me = Me()
-    gr.ChatInterface(me.chat, type="messages", theme=gr.themes.Soft()).launch(share=True)
+    gr.ChatInterface(me.chat, type="messages", theme=gr.themes.Glass()).launch(share=True)
