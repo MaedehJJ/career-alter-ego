@@ -53,7 +53,7 @@ def on_feedback(data: gr.LikeData) -> None:
     liked = data.liked if isinstance(data.liked, bool) else str(data.liked).lower() in ("true", "like")
     if not liked:
         push(settings, f"A visitor disliked this answer:\n\n{message_text(data.value)[:800]}",
-             title="Assistant: answer disliked")
+             title="👎 A visitor disliked an answer")
 
 
 THEME = gr.themes.Base(

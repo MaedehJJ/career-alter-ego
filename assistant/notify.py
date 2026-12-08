@@ -1,8 +1,9 @@
-"""Push notifications to Maede's phone via Pushover. Never raises: a failed
-notification must not break the conversation."""
+"""Notifications to Maede on Telegram. Never raises: a failed notification must
+not break the conversation."""
 
 from __future__ import annotations
 
+import html
 import logging
 
 import requests
@@ -10,26 +11,30 @@ import requests
 from .config import Settings
 
 log = logging.getLogger(__name__)
-PUSHOVER_URL = "https://api.pushover.net/1/messages.json"
+TELEGRAM_API = "https://api.telegram.org"
+MAX_MESSAGE_CHARS = 3500  # Telegram allows 4096 after HTML escaping
 
 
 def push(settings: Settings, message: str, title: str = "Portfolio assistant") -> bool:
     if not settings.notifications_enabled:
-        log.info("Notification (Pushover not configured): %s", message)
+        log.info("Notification (Telegram not configured) %s: %s", title, message)
         return False
+    text = f"<b>{html.escape(title)}</b>\n\n{html.escape(message[:MAX_MESSAGE_CHARS])}"
     try:
         response = requests.post(
-            PUSHOVER_URL,
-            data={
-                "token": settings.pushover_token,
-                "user": settings.pushover_user,
-                "title": title,
-                "message": message[:1000],
+            f"{TELEGRAM_API}/bot{settings.telegram_bot_token}/sendMessage",
+            json={
+                "chat_id": settings.telegram_chat_id,
+                "text": text,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
             },
             timeout=5,
         )
         response.raise_for_status()
         return True
     except requests.RequestException as exc:
-        log.warning("Pushover notification failed: %s", exc)
+        # The URL contains the bot token, so log only the status, never the exception text.
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        log.warning("Telegram notification failed (%s, status %s)", type(exc).__name__, status)
         return False

@@ -58,7 +58,7 @@ class FakeClient:
 
 @pytest.fixture
 def settings(monkeypatch):
-    for var in ("PUSHOVER_TOKEN", "PUSHOVER_USER", "LLM_MODELS"):
+    for var in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "LLM_MODELS"):
         monkeypatch.delenv(var, raising=False)
     return replace(load_settings(), api_key="test", models=("model-a", "model-b"))
 
@@ -211,3 +211,34 @@ def test_prompt_is_grounded(settings):
     assert "Rabobank" in prompt and "ResGen" in prompt
     assert "Never use em dashes" in prompt
     assert "—" not in assistant.knowledge
+
+
+# ---- notifications ----------------------------------------------------------------------
+
+def test_telegram_notification(settings, monkeypatch):
+    from assistant import notify
+
+    sent = {}
+
+    def fake_post(url, json, timeout):
+        sent.update(url=url, body=json)
+        return NS(raise_for_status=lambda: None)
+
+    monkeypatch.setattr(notify.requests, "post", fake_post)
+    configured = replace(settings, telegram_bot_token="123:abc", telegram_chat_id="42")
+    assert notify.push(configured, "Ask <b>me</b> & more", title="New contact") is True
+    assert sent["url"].endswith("/bot123:abc/sendMessage")
+    assert sent["body"]["chat_id"] == "42"
+    assert sent["body"]["text"] == "<b>New contact</b>\n\nAsk &lt;b&gt;me&lt;/b&gt; &amp; more"
+
+
+def test_notification_failures_are_swallowed(settings, monkeypatch):
+    from assistant import notify
+
+    def broken_post(*args, **kwargs):
+        raise notify.requests.ConnectionError("https://api.telegram.org/bot123:abc/sendMessage")
+
+    monkeypatch.setattr(notify.requests, "post", broken_post)
+    configured = replace(settings, telegram_bot_token="123:abc", telegram_chat_id="42")
+    assert notify.push(configured, "hi") is False
+    assert notify.push(settings, "not configured") is False

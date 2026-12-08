@@ -18,7 +18,7 @@ work, projects and approach, grounded only in [`knowledge/maede.md`](knowledge/m
 - **Memory.** Chat history is trimmed to a budget so long chats keep working, and details a visitor
   shares (name, company, interests) are remembered for the session to tailor answers.
 - **Tools.** `record_unknown_question`, `record_contact` (validated email, once per chat) and
-  `remember_visitor`. Notifications go to Pushover.
+  `remember_visitor`. Notifications go to Maede on Telegram.
 - **Reliability.** Streaming answers, retries with backoff, automatic fallback through a list of
   models (a retired model is skipped), a cap on tool rounds, and a friendly message with Maede's email
   whenever something fails. Visitors never see a stack trace.
@@ -35,7 +35,15 @@ work, projects and approach, grounded only in [`knowledge/maede.md`](knowledge/m
 | `GOOGLE_API_KEY` (or `LLM_API_KEY`) | Model API key. Required. |
 | `LLM_MODELS` | Optional comma-separated model list, tried in order. |
 | `LLM_BASE_URL` | Optional OpenAI-compatible endpoint (defaults to Gemini). |
-| `PUSHOVER_TOKEN`, `PUSHOVER_USER` | Optional notifications. |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Optional Telegram notifications (see below). |
+
+## Telegram notifications
+
+1. In Telegram, message **@BotFather**, send `/newbot`, and follow the steps. Copy the token it gives you.
+2. Open a chat with your new bot and send it any message (bots can only message people who wrote first).
+3. Find your chat ID: `TELEGRAM_BOT_TOKEN=... uv run python -m assistant.telegram_setup`
+   (prints the ID and sends a test message).
+4. Add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` as secrets in the Space settings.
 
 ## Updating what it knows
 

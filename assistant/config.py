@@ -33,14 +33,14 @@ class Settings:
     max_message_chars: int = 2000
     max_turns_per_session: int = 40
     history_char_budget: int = 24_000
-    pushover_token: str | None = None
-    pushover_user: str | None = None
+    telegram_bot_token: str | None = None
+    telegram_chat_id: str | None = None
     contact_email: str = "maede.jalali.j@gmail.com"
     knowledge_dir: Path = field(default=ROOT / "knowledge")
 
     @property
     def notifications_enabled(self) -> bool:
-        return bool(self.pushover_token and self.pushover_user)
+        return bool(self.telegram_bot_token and self.telegram_chat_id)
 
 
 def load_settings() -> Settings:
@@ -49,6 +49,6 @@ def load_settings() -> Settings:
         api_key=os.getenv("LLM_API_KEY") or os.getenv("GOOGLE_API_KEY"),
         base_url=os.getenv("LLM_BASE_URL", GEMINI_BASE_URL),
         models=_split(os.getenv("LLM_MODELS")) or DEFAULT_MODELS,
-        pushover_token=os.getenv("PUSHOVER_TOKEN"),
-        pushover_user=os.getenv("PUSHOVER_USER"),
+        telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN"),
+        telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID"),
     )

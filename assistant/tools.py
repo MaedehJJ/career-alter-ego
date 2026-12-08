@@ -97,7 +97,7 @@ class ToolRunner:
         question = question.strip()[:500]
         if not question:
             return {"ok": False, "error": "Empty question."}
-        push(self.settings, f"Unanswered question: {question}", title="Assistant: unknown question")
+        push(self.settings, f"Unanswered question: {question}", title="❓ Question it couldn't answer")
         return {"ok": True, "note": "Logged for Maede."}
 
     def record_contact(self, email: str = "", name: str = "", message: str = "", **_: str) -> dict[str, Any]:
@@ -110,7 +110,7 @@ class ToolRunner:
         body = f"{who} <{email}> would like to get in touch."
         if message.strip():
             body += f"\n\nMessage: {message.strip()[:600]}"
-        push(self.settings, body, title="Assistant: new contact")
+        push(self.settings, body, title="📬 Someone wants to get in touch")
         self.visitor.contact_recorded = True
         if name.strip():
             self.visitor.update(name=name)
