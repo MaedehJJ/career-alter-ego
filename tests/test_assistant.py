@@ -290,3 +290,15 @@ def test_deploy_times_out():
     api = _FakeSpaceApi(["BUILDING"])
     with pytest.raises(TimeoutError):
         deploy.wait_until_running(api, "x/y", timeout=0, sleep=lambda _s: None)
+
+
+def test_unknown_question_note_depends_on_notification(settings, monkeypatch):
+    from assistant import tools as tools_module
+
+    runner = tools_module.ToolRunner(settings, VisitorMemory())
+    monkeypatch.setattr(tools_module, "push", lambda *a, **k: True)
+    sent = runner.run("record_unknown_question", '{"question": "Favourite film?"}')
+    assert sent["notified"] is True and "teach" in sent["note"]
+    monkeypatch.setattr(tools_module, "push", lambda *a, **k: False)
+    failed = runner.run("record_unknown_question", '{"question": "Favourite film?"}')
+    assert failed["notified"] is False and "Do not say she was notified" in failed["note"]
