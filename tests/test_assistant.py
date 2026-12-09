@@ -242,3 +242,51 @@ def test_notification_failures_are_swallowed(settings, monkeypatch):
     configured = replace(settings, telegram_bot_token="123:abc", telegram_chat_id="42")
     assert notify.push(configured, "hi") is False
     assert notify.push(settings, "not configured") is False
+
+
+# --- deploy script -----------------------------------------------------------
+
+def _load_deploy():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / ".github" / "scripts" / "deploy_space.py"
+    spec = importlib.util.spec_from_file_location("deploy_space", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class _FakeSpaceApi:
+    def __init__(self, stages):
+        self.stages = list(stages)
+
+    def get_space_runtime(self, _space_id):
+        from types import SimpleNamespace
+
+        stage = self.stages.pop(0) if len(self.stages) > 1 else self.stages[0]
+        return SimpleNamespace(stage=stage)
+
+
+def test_deploy_waits_until_running():
+    deploy = _load_deploy()
+    api = _FakeSpaceApi(["BUILDING", "APP_STARTING", "RUNNING"])
+    assert deploy.wait_until_running(api, "x/y", sleep=lambda _s: None) == "RUNNING"
+
+
+def test_deploy_fails_on_build_error():
+    import pytest
+
+    deploy = _load_deploy()
+    api = _FakeSpaceApi(["BUILDING", "BUILD_ERROR"])
+    with pytest.raises(RuntimeError, match="BUILD_ERROR"):
+        deploy.wait_until_running(api, "x/y", sleep=lambda _s: None)
+
+
+def test_deploy_times_out():
+    import pytest
+
+    deploy = _load_deploy()
+    api = _FakeSpaceApi(["BUILDING"])
+    with pytest.raises(TimeoutError):
+        deploy.wait_until_running(api, "x/y", timeout=0, sleep=lambda _s: None)

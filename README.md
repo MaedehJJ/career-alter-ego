@@ -56,3 +56,14 @@ uv sync
 uv run pytest
 uv run python app.py
 ```
+
+## Deployment
+
+Every push to `main` runs the tests and, if they pass, uploads the app to the Space with GitHub Actions (`.github/workflows/deploy-space.yml`). The job removes files the app no longer uses and waits until the Space reports it is running.
+
+One-time setup in the GitHub repo, under Settings > Secrets and variables > Actions:
+
+- Secret `HF_TOKEN`: a Hugging Face token with write access.
+- Variable `HF_SPACE_ID` (optional): the Space id, if it is not `themajesticmj/career-alter-ego-agent`.
+
+To redeploy without a code change, run the workflow from the Actions tab.
