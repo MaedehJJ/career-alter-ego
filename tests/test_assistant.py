@@ -311,3 +311,13 @@ def test_telegram_check_logs_telegram_reason_without_token(settings, monkeypatch
 
     monkeypatch.setattr(notify.requests, "get", lambda url, params, timeout: NS(ok=True))
     assert notify.check(configured) is True
+def test_unknown_question_note_depends_on_notification(settings, monkeypatch):
+    from assistant import tools as tools_module
+
+    runner = tools_module.ToolRunner(settings, VisitorMemory())
+    monkeypatch.setattr(tools_module, "push", lambda *a, **k: True)
+    sent = runner.run("record_unknown_question", '{"question": "Favourite film?"}')
+    assert sent["notified"] is True and "teach" in sent["note"]
+    monkeypatch.setattr(tools_module, "push", lambda *a, **k: False)
+    failed = runner.run("record_unknown_question", '{"question": "Favourite film?"}')
+    assert failed["notified"] is False and "Do not say she was notified" in failed["note"]
