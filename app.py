@@ -1,151 +1,157 @@
-import json
-import os
+"""Hugging Face Space entry point: Maede's AI assistant, embedded on majj.ir."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any, Iterator
 
 import gradio as gr
-import requests
-from dotenv import load_dotenv
-from openai import OpenAI
-from pypdf import PdfReader
 
-load_dotenv(override=True)
+from assistant.agent import Assistant
+from assistant.config import load_settings
+from assistant.memory import VisitorMemory, message_text
+from assistant.notify import push
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
-def push(text):
-    requests.post(
-        "https://api.pushover.net/1/messages.json",
-        data={
-            "token": os.getenv("PUSHOVER_TOKEN"),
-            "user": os.getenv("PUSHOVER_USER"),
-            "message": text,
-        },
-    )
+settings = load_settings()
+assistant = Assistant(settings)
 
-
-def record_user_details(email, name="Name not provided", notes="not provided"):
-    push(f"Recording {name} with email {email} and notes {notes}")
-    return {"recorded": "ok"}
-
-
-def record_unknown_question(question):
-    push(f"Recording {question}")
-    return {"recorded": "ok"}
-
-
-record_user_details_json = {
-    "name": "record_user_details",
-    "description": "Use this tool to record that a user is interested in being in touch and provided an email address",
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "email": {
-                "type": "string",
-                "description": "The email address of this user",
-            },
-            "name": {
-                "type": "string",
-                "description": "The user's name, if they provided it",
-            },
-            "notes": {
-                "type": "string",
-                "description": "Any additional information about the conversation that's worth recording to give context",
-            },
-        },
-        "required": ["email"],
-        "additionalProperties": False,
-    },
-}
-
-record_unknown_question_json = {
-    "name": "record_unknown_question",
-    "description": "Always use this tool to record any question that couldn't be answered as you didn't know the answer",
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "question": {
-                "type": "string",
-                "description": "The question that couldn't be answered",
-            },
-        },
-        "required": ["question"],
-        "additionalProperties": False,
-    },
-}
-
-tools = [
-    {"type": "function", "function": record_user_details_json},
-    {"type": "function", "function": record_unknown_question_json},
+STARTER_QUESTIONS = [
+    "What's the project you're proudest of, and why?",
+    "How do you decide what to build before writing any code?",
+    "How do you evaluate an AI agent before it goes to production?",
+    "What are you working on now?",
 ]
 
+WELCOME = """\
+<div class="welcome">
+  <p class="welcome-eyebrow">Maede's AI assistant</p>
+  <h2>Ask me about Maede's work</h2>
+  <p>Projects, the stories behind the numbers, and how she approaches problems.
+  I'm an AI, so for anything important, <a href="mailto:{email}">email Maede</a>.</p>
+</div>
+""".format(email=settings.contact_email)
 
-class Me:
 
-    def __init__(self):
-        self.gemini = OpenAI(
-            api_key=os.getenv("GOOGLE_API_KEY"),
-            base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+def chat(message: str, history: list[Any], visitor: VisitorMemory | None) -> Iterator[tuple[str, VisitorMemory]]:
+    visitor = visitor if isinstance(visitor, VisitorMemory) else VisitorMemory()
+    try:
+        for partial in assistant.respond(message, history, visitor):
+            yield partial, visitor
+    except Exception:  # last line of defence: never show a stack trace to a visitor
+        logging.exception("Unexpected error while answering")
+        yield (
+            "Something went wrong on my side. Please try again, or email Maede at "
+            f"{settings.contact_email}.",
+            visitor,
         )
-        self.name = "Maede Jalali"
-        reader = PdfReader("me/Maede-Jalali-Resume.pdf")
-        self.linkedin = ""
-        for page in reader.pages:
-            text = page.extract_text()
-            if text:
-                self.linkedin += text
-        with open("me/summary.txt", "r", encoding="utf-8") as f:
-            self.summary = f.read()
 
-    def handle_tool_call(self, tool_calls):
-        results = []
-        for tool_call in tool_calls:
-            tool_name = tool_call.function.name
-            arguments = json.loads(tool_call.function.arguments)
-            print(f"Tool called: {tool_name}", flush=True)
-            tool = globals().get(tool_name)
-            result = tool(**arguments) if tool else {}
-            results.append(
-                {
-                    "role": "tool",
-                    "content": json.dumps(result),
-                    "tool_call_id": tool_call.id,
-                }
-            )
-        return results
 
-    def system_prompt(self):
-        system_prompt = f"You are acting as {self.name}. You are answering questions on {self.name}'s website, \
-particularly questions related to {self.name}'s career, background, skills and experience. \
-Your responsibility is to represent {self.name} for interactions on the website as faithfully as possible. \
-You are given a summary of {self.name}'s background and LinkedIn profile which you can use to answer questions. \
-Be professional and engaging, as if talking to a potential client or future employer who came across the website. \
-If you don't know the answer to any question, use your record_unknown_question tool to record the question that you couldn't answer, even if it's about something trivial or unrelated to career. \
-If the user is engaging in discussion, try to steer them towards getting in touch via email; ask for their email and record it using your record_user_details tool. "
+def on_feedback(data: gr.LikeData) -> None:
+    """Thumbs down sends the answer to Maede, so weak answers can be fixed in the knowledge base."""
+    liked = data.liked if isinstance(data.liked, bool) else str(data.liked).lower() in ("true", "like")
+    if not liked:
+        push(settings, f"A visitor disliked this answer:\n\n{message_text(data.value)[:800]}",
+             title="👎 A visitor disliked an answer")
 
-        system_prompt += f"\n\n## Summary:\n{self.summary}\n\n## LinkedIn Profile:\n{self.linkedin}\n\n"
-        system_prompt += f"With this context, please chat with the user, always staying in character as {self.name}."
-        return system_prompt
 
-    def chat(self, message, history):
-        messages = (
-            [{"role": "system", "content": self.system_prompt()}]
-            + history
-            + [{"role": "user", "content": message}]
-        )
-        done = False
-        while not done:
-            response = self.gemini.chat.completions.create(
-                model="gemini-2.0-flash", messages=messages, tools=tools
-            )
-            if response.choices[0].finish_reason == "tool_calls":
-                message = response.choices[0].message
-                tool_calls = message.tool_calls
-                results = self.handle_tool_call(tool_calls)
-                messages.append(message)
-                messages.extend(results)
-            else:
-                done = True
-        return response.choices[0].message.content
+THEME = gr.themes.Base(
+    primary_hue=gr.themes.colors.amber,
+    neutral_hue=gr.themes.colors.stone,
+    font=[gr.themes.GoogleFont("Inter"), "system-ui", "sans-serif"],
+    radius_size=gr.themes.sizes.radius_lg,
+).set(
+    body_background_fill="#0e0c0a",
+    body_background_fill_dark="#0e0c0a",
+    body_text_color="#f4ede3",
+    body_text_color_dark="#f4ede3",
+    body_text_color_subdued="#a79d8f",
+    body_text_color_subdued_dark="#a79d8f",
+    background_fill_primary="#15120f",
+    background_fill_primary_dark="#15120f",
+    background_fill_secondary="#1a1612",
+    background_fill_secondary_dark="#1a1612",
+    border_color_primary="#2a241e",
+    border_color_primary_dark="#2a241e",
+    block_background_fill="transparent",
+    block_background_fill_dark="transparent",
+    block_border_width="0px",
+    input_background_fill="#15120f",
+    input_background_fill_dark="#15120f",
+    button_primary_background_fill="#e9b45a",
+    button_primary_background_fill_dark="#e9b45a",
+    button_primary_background_fill_hover="#f0c477",
+    button_primary_background_fill_hover_dark="#f0c477",
+    button_primary_text_color="#1a1208",
+    button_primary_text_color_dark="#1a1208",
+    color_accent_soft="#2a2016",
+    color_accent_soft_dark="#2a2016",
+    link_text_color="#e9b45a",
+    link_text_color_dark="#e9b45a",
+)
+
+CSS = """
+footer { display: none !important; }
+html, body { background: #0e0c0a; }
+.gradio-container { max-width: 820px !important; margin: 0 auto !important; padding: 12px !important;
+  background: transparent !important; }
+/* Fill the iframe or phone screen; dvh avoids the mobile address-bar jump */
+.gradio-container, .gradio-container > .main { min-height: 100dvh; }
+.welcome { text-align: center; padding: 8px 12px; }
+.welcome-eyebrow { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: #a79d8f; margin: 0 0 6px; }
+.welcome h2 { font-size: 22px; margin: 0 0 8px; color: #f4ede3; }
+.welcome p { color: #a79d8f; margin: 0 auto; max-width: 30rem; line-height: 1.55; }
+.message { font-size: 15px; line-height: 1.6; }
+/* Chat area grows to fill the screen so the input stays at the bottom */
+.gradio-container .block:has(.bubble-wrap) { flex: 1 1 auto !important; min-height: 0 !important; }
+/* Starter questions as tappable cards */
+.placeholder-content .examples { gap: 10px !important; }
+.placeholder-content button.example { border: 1px solid #2a241e !important; background: #15120f !important;
+  border-radius: 14px !important; padding: 12px 16px !important; text-align: left; min-height: 44px;
+  transition: border-color .2s, background .2s; }
+.placeholder-content button.example:hover, .placeholder-content button.example:focus-visible {
+  border-color: rgba(233,180,90,.5) !important; background: #1d1813 !important; }
+/* 16px input text stops iOS Safari from zooming in on focus */
+textarea, input { font-size: 16px !important; }
+@media (max-width: 640px) {
+  .gradio-container { padding: 6px !important; }
+  .welcome h2 { font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+"""
+
+HEAD = '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+
+with gr.Blocks(title="Maede's AI assistant", fill_height=True) as demo:
+    visitor_state = gr.State(VisitorMemory())
+    chatbot = gr.Chatbot(
+        placeholder=WELCOME,
+        height="100%",
+        min_height=360,
+        layout="bubble",
+        buttons=["copy"],
+        feedback_options=("Like", "Dislike"),
+        show_label=False,
+        autoscroll=True,
+    )
+    gr.ChatInterface(
+        fn=chat,
+        chatbot=chatbot,
+        textbox=gr.Textbox(placeholder="Ask about Maede's work…", max_length=settings.max_message_chars,
+                           submit_btn=True, stop_btn=True, show_label=False, lines=1, max_lines=6),
+        additional_inputs=[visitor_state],
+        additional_outputs=[visitor_state],
+        examples=[[question, None] for question in STARTER_QUESTIONS],
+        run_examples_on_click=True,
+        cache_examples=False,
+        fill_height=True,
+        autofocus=False,
+        concurrency_limit=8,
+        api_visibility="private",
+    )
+    chatbot.like(on_feedback, None, None)
 
 
 if __name__ == "__main__":
-    me = Me()
-    gr.ChatInterface(me.chat, type="messages", theme=gr.themes.Glass()).launch(share=True)
+    demo.queue(default_concurrency_limit=8).launch(theme=THEME, css=CSS, head=HEAD, footer_links=[])
