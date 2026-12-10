@@ -290,3 +290,24 @@ def test_deploy_times_out():
     api = _FakeSpaceApi(["BUILDING"])
     with pytest.raises(TimeoutError):
         deploy.wait_until_running(api, "x/y", timeout=0, sleep=lambda _s: None)
+
+
+def test_telegram_check_logs_telegram_reason_without_token(settings, monkeypatch, caplog):
+    import logging
+
+    from assistant import notify
+
+    def fake_get(url, params, timeout):
+        return NS(ok=False, status_code=400, json=lambda: {"ok": False, "description": "Bad Request: chat not found"})
+
+    monkeypatch.setattr(notify.requests, "get", fake_get)
+    configured = replace(settings, telegram_bot_token="123:secret", telegram_chat_id="42")
+    with caplog.at_level(logging.INFO):
+        assert notify.check(configured) is False
+        assert notify.check(settings) is False
+    assert "chat not found" in caplog.text
+    assert "not configured" in caplog.text
+    assert "secret" not in caplog.text
+
+    monkeypatch.setattr(notify.requests, "get", lambda url, params, timeout: NS(ok=True))
+    assert notify.check(configured) is True
