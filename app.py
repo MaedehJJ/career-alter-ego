@@ -10,11 +10,12 @@ import gradio as gr
 from assistant.agent import Assistant
 from assistant.config import load_settings
 from assistant.memory import VisitorMemory, message_text
-from assistant.notify import push
+from assistant.notify import check as check_telegram, push
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 settings = load_settings()
+check_telegram(settings)
 assistant = Assistant(settings)
 
 STARTER_QUESTIONS = [

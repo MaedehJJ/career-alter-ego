@@ -97,8 +97,19 @@ class ToolRunner:
         question = question.strip()[:500]
         if not question:
             return {"ok": False, "error": "Empty question."}
-        push(self.settings, f"Unanswered question: {question}", title="❓ Question it couldn't answer")
-        return {"ok": True, "note": "Logged for Maede."}
+        sent = push(self.settings, f"Unanswered question: {question}", title="❓ Question it couldn't answer")
+        if sent:
+            return {
+                "ok": True,
+                "notified": True,
+                "note": "Maede has been notified. Tell the visitor she has been notified and will teach "
+                        "the assistant the answer, so they can ask again later.",
+            }
+        return {
+            "ok": True,
+            "notified": False,
+            "note": "Maede could not be notified right now. Do not say she was notified; suggest emailing her instead.",
+        }
 
     def record_contact(self, email: str = "", name: str = "", message: str = "", **_: str) -> dict[str, Any]:
         email = email.strip()
