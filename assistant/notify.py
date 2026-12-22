@@ -32,9 +32,43 @@ def push(settings: Settings, message: str, title: str = "Portfolio assistant") -
             timeout=5,
         )
         response.raise_for_status()
+        log.info("Telegram notification sent: %s", title)
         return True
     except requests.RequestException as exc:
-        # The URL contains the bot token, so log only the status, never the exception text.
-        status = getattr(getattr(exc, "response", None), "status_code", None)
-        log.warning("Telegram notification failed (%s, status %s)", type(exc).__name__, status)
+        # The URL contains the bot token, so never log the exception text or the URL.
+        response = getattr(exc, "response", None)
+        log.warning(
+            "Telegram notification failed (%s, status %s): %s",
+            type(exc).__name__,
+            getattr(response, "status_code", None),
+            _telegram_error(response),
+        )
         return False
+
+
+def _telegram_error(response) -> str:
+    """Telegram's own error text, e.g. 'Bad Request: chat not found'. Contains no secrets."""
+    try:
+        return str(response.json().get("description", ""))[:200]
+    except Exception:
+        return ""
+
+
+def check(settings: Settings) -> bool:
+    """Log whether notifications can reach the chat, without sending a message."""
+    if not settings.notifications_enabled:
+        log.warning("Telegram check: not configured (TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID missing).")
+        return False
+    try:
+        response = requests.get(
+            f"{TELEGRAM_API}/bot{settings.telegram_bot_token}/getChat",
+            params={"chat_id": settings.telegram_chat_id},
+            timeout=5,
+        )
+        if response.ok:
+            log.info("Telegram check: ready, the bot can reach the chat.")
+            return True
+        log.warning("Telegram check failed (status %s): %s", response.status_code, _telegram_error(response))
+    except requests.RequestException as exc:
+        log.warning("Telegram check failed (%s).", type(exc).__name__)
+    return False

@@ -1,0 +1,25 @@
+name: Space status
+
+# Run by hand from the Actions tab. Prints only the assistant's status lines
+# (Telegram, tools, model errors) from the Space's logs. Visitor messages are
+# never logged by the app, and other lines are filtered out because this log is public.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests "huggingface_hub>=1.0"
+      - name: Show status from the Space logs
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SPACE_ID: ${{ vars.HF_SPACE_ID || 'themajesticmj/career-alter-ego-agent' }}
+        run: python .github/scripts/space_status.py
