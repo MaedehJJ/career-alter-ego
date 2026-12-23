@@ -11,7 +11,7 @@ import sys
 
 import requests
 
-from .notify import TELEGRAM_API
+TELEGRAM_API = "https://api.telegram.org"  # run locally, not on the Space
 
 
 def main() -> int:

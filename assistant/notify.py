@@ -11,7 +11,6 @@ import requests
 from .config import Settings
 
 log = logging.getLogger(__name__)
-TELEGRAM_API = "https://api.telegram.org"
 MAX_MESSAGE_CHARS = 3500  # Telegram allows 4096 after HTML escaping
 
 
@@ -22,7 +21,7 @@ def push(settings: Settings, message: str, title: str = "Portfolio assistant") -
     text = f"<b>{html.escape(title)}</b>\n\n{html.escape(message[:MAX_MESSAGE_CHARS])}"
     try:
         response = requests.post(
-            f"{TELEGRAM_API}/bot{settings.telegram_bot_token}/sendMessage",
+            f"{settings.telegram_api_base}/bot{settings.telegram_bot_token}/sendMessage",
             json={
                 "chat_id": settings.telegram_chat_id,
                 "text": text,
@@ -54,6 +53,11 @@ def _telegram_error(response) -> str:
         return ""
 
 
+def _route(settings: Settings) -> str:
+    # Never log the relay URL itself: the Space logs feed a public workflow.
+    return "direct" if "api.telegram.org" in settings.telegram_api_base else "via relay"
+
+
 def check(settings: Settings) -> bool:
     """Log whether notifications can reach the chat, without sending a message."""
     if not settings.notifications_enabled:
@@ -61,14 +65,15 @@ def check(settings: Settings) -> bool:
         return False
     try:
         response = requests.get(
-            f"{TELEGRAM_API}/bot{settings.telegram_bot_token}/getChat",
+            f"{settings.telegram_api_base}/bot{settings.telegram_bot_token}/getChat",
             params={"chat_id": settings.telegram_chat_id},
             timeout=5,
         )
         if response.ok:
-            log.info("Telegram check: ready, the bot can reach the chat.")
+            log.info("Telegram check: ready (%s), the bot can reach the chat.", _route(settings))
             return True
-        log.warning("Telegram check failed (status %s): %s", response.status_code, _telegram_error(response))
+        log.warning("Telegram check failed (%s, status %s): %s", _route(settings), response.status_code,
+                    _telegram_error(response))
     except requests.RequestException as exc:
-        log.warning("Telegram check failed (%s).", type(exc).__name__)
+        log.warning("Telegram check failed (%s, %s).", _route(settings), type(exc).__name__)
     return False

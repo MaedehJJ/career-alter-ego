@@ -45,8 +45,12 @@ def main() -> int:
                         lines.append(raw[5:])
                 if time.monotonic() - started > 25:
                     break
-    except requests.exceptions.ReadTimeout:
-        pass  # the log stream stays open; a pause means we have the backlog
+    except (requests.exceptions.ReadTimeout, requests.exceptions.ConnectionError) as exc:
+        # The log stream stays open; a read timeout after the backlog is the normal end.
+        # requests reports a timeout mid-stream as ConnectionError.
+        if not lines:
+            print(f"::error::The Space log stream sent nothing ({type(exc).__name__}).")
+            return 1
 
     kept = [line.rstrip() for line in lines if KEEP.search(line)]
     print(f"Read {len(lines)} log lines, {len(kept)} status lines:\n")
