@@ -321,3 +321,15 @@ def test_unknown_question_note_depends_on_notification(settings, monkeypatch):
     monkeypatch.setattr(tools_module, "push", lambda *a, **k: False)
     failed = runner.run("record_unknown_question", '{"question": "Favourite film?"}')
     assert failed["notified"] is False and "Do not say she was notified" in failed["note"]
+
+
+def test_telegram_uses_relay_base(settings, monkeypatch):
+    from assistant import notify
+
+    sent = {}
+    monkeypatch.setattr(notify.requests, "post",
+                        lambda url, json, timeout: sent.update(url=url) or NS(raise_for_status=lambda: None))
+    relayed = replace(settings, telegram_bot_token="123:abc", telegram_chat_id="42",
+                      telegram_api_base="https://relay.example.workers.dev")
+    assert notify.push(relayed, "hi") is True
+    assert sent["url"] == "https://relay.example.workers.dev/bot123:abc/sendMessage"

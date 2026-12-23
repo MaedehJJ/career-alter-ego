@@ -35,6 +35,8 @@ class Settings:
     history_char_budget: int = 24_000
     telegram_bot_token: str | None = None
     telegram_chat_id: str | None = None
+    # Hugging Face Spaces cannot reach api.telegram.org; point this at a relay (see relay/).
+    telegram_api_base: str = "https://api.telegram.org"
     contact_email: str = "maede.jalali.j@gmail.com"
     knowledge_dir: Path = field(default=ROOT / "knowledge")
 
@@ -51,4 +53,5 @@ def load_settings() -> Settings:
         models=_split(os.getenv("LLM_MODELS")) or DEFAULT_MODELS,
         telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN"),
         telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID"),
+        telegram_api_base=(os.getenv("TELEGRAM_API_BASE") or "https://api.telegram.org").strip().rstrip("/"),
     )

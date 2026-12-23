@@ -36,6 +36,7 @@ work, projects and approach, grounded only in [`knowledge/maede.md`](knowledge/m
 | `LLM_MODELS` | Optional comma-separated model list, tried in order. |
 | `LLM_BASE_URL` | Optional OpenAI-compatible endpoint (defaults to Gemini). |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Optional Telegram notifications (see below). |
+| `TELEGRAM_API_BASE` | URL of the Telegram relay. Needed on Hugging Face, which blocks api.telegram.org. |
 
 ## Telegram notifications
 
@@ -44,6 +45,14 @@ work, projects and approach, grounded only in [`knowledge/maede.md`](knowledge/m
 3. Find your chat ID: `TELEGRAM_BOT_TOKEN=... uv run python -m assistant.telegram_setup`
    (prints the ID and sends a test message).
 4. Add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` as secrets in the Space settings.
+5. Hugging Face Spaces cannot reach api.telegram.org, so messages go through a small
+   Cloudflare Worker (`relay/telegram-worker.js`):
+   - In the Cloudflare dashboard: Workers & Pages > Create > Worker, deploy the starter, then
+     Edit code, replace everything with `relay/telegram-worker.js`, and Deploy.
+   - In the Worker's Settings > Variables, add `ALLOWED_BOT_ID`: the digits before the colon
+     in your bot token. This stops anyone else's bot using the relay.
+   - Add a Space secret `TELEGRAM_API_BASE` with the Worker URL, e.g.
+     `https://telegram-relay.yourname.workers.dev`, then restart the Space.
 
 ## Updating what it knows
 
